@@ -666,8 +666,56 @@ void TestAllocator() {
   b.clear();
 }
 
-// The expected output from all of the above: TestInt(), TestString() and
-// TestAllocator().
+// Test assignment through the proxy returned by operator[] and iterators.
+void TestProxyAssignment() {
+  out += snprintf(out, LEFT, "proxy assignment test\n");
+  sparsetable<int> x(100), y(100);
+  x[4] = 17;
+  x[0] = x[4];
+  TEST(x.test(0) && int(x[0]) == 17 && int(x[4]) == 17);
+  x[0] = x[0];
+  TEST(x.test(0) && int(x[0]) == 17);
+  x[49] = x[4];
+  TEST(x.test(49) && int(x[49]) == 17);
+  y[40] = x[4];
+  TEST(y.test(40) && int(y[40]) == 17);
+  x[1] = x[2] = x[4];
+  TEST(x.test(1) && x.test(2) && int(x[1]) == 17 && int(x[2]) == 17);
+  *(x.begin() + 3) = *(x.begin() + 4);
+  TEST(x.test(3) && int(x[3]) == 17);
+  x[5] = 91;
+  x[5] = x[4];
+  TEST(x.test(5) && int(x[5]) == 17);
+
+  // Reading an unassigned element gives the default value. Assigning
+  // that value marks the destination assigned, not the source.
+  x[6] = 5;
+  x[6] = x[7];
+  TEST(x.test(6) && int(x[6]) == 0 && !x.test(7));
+  y[1] = x[8];
+  TEST(y.test(1) && int(y[1]) == 0 && !x.test(8));
+  const sparsetable<int>& constx = x;
+  y[2] = constx[9];
+  TEST(y.test(2) && int(y[2]) == 0 && !x.test(9));
+  y[3] = int(x[4]);
+  TEST(y.test(3) && int(y[3]) == 17);
+
+  // Nontrivial values ensure the source survives group reallocation and
+  // replacement, even if the source and destination are the same element.
+  sparsetable<string> a(100), b(100);
+  const string value(300, 'a');
+  a[4] = value;
+  a[0] = a[4];
+  TEST(a.test(0) && a.get(0) == value && a.get(4) == value);
+  a[4] = a[4];
+  TEST(a.test(4) && a.get(4) == value);
+  b[0] = a[4];
+  TEST(b.test(0) && b.get(0) == value);
+  a[3] = a[2];
+  TEST(a.test(3) && a.get(3).empty() && !a.test(2));
+}
+
+// The expected output from all of the tests.
 static const char g_expected[] = (
     "int test\n"
     "x[0]: 0\n"
@@ -953,6 +1001,22 @@ static const char g_expected[] = (
     "a.num_nonempty() == 0? yes\n"
     "b[0]: aa\n"
     "b[39999]: aa\n"
+    "proxy assignment test\n"
+    "x.test(0) && int(x[0]) == 17 && int(x[4]) == 17? yes\n"
+    "x.test(0) && int(x[0]) == 17? yes\n"
+    "x.test(49) && int(x[49]) == 17? yes\n"
+    "y.test(40) && int(y[40]) == 17? yes\n"
+    "x.test(1) && x.test(2) && int(x[1]) == 17 && int(x[2]) == 17? yes\n"
+    "x.test(3) && int(x[3]) == 17? yes\n"
+    "x.test(5) && int(x[5]) == 17? yes\n"
+    "x.test(6) && int(x[6]) == 0 && !x.test(7)? yes\n"
+    "y.test(1) && int(y[1]) == 0 && !x.test(8)? yes\n"
+    "y.test(2) && int(y[2]) == 0 && !x.test(9)? yes\n"
+    "y.test(3) && int(y[3]) == 17? yes\n"
+    "a.test(0) && a.get(0) == value && a.get(4) == value? yes\n"
+    "a.test(4) && a.get(4) == value? yes\n"
+    "b.test(0) && b.get(0) == value? yes\n"
+    "a.test(3) && a.get(3).empty() && !a.test(2)? yes\n"
     );
 
 // defined at bottom of file for ease of maintainence
@@ -963,6 +1027,7 @@ int main(int argc, char **argv) {          // though we ignore the args
   TestInt();
   TestString();
   TestAllocator();
+  TestProxyAssignment();
 
   // Finally, check to see if our output (in out) is what it's supposed to be.
   const size_t r = sizeof(g_expected) - 1;
