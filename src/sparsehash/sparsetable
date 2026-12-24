@@ -306,6 +306,14 @@ class table_element_adaptor {
 
   table_element_adaptor(tabletype *tbl, size_type p)
     : table(tbl), pos(p) { }
+  table_element_adaptor(const table_element_adaptor &other)
+    : table(other.table), pos(other.pos) { }
+  table_element_adaptor& operator= (const table_element_adaptor &other) {
+    // Copy the value first: set() may invalidate the source reference
+    // when both elements are in the same group, including self-assignment.
+    value_type val(other.table->get(other.pos));
+    return operator=(val);
+  }
   table_element_adaptor& operator= (const value_type &val) {
     table->set(pos, val);
     return *this;
